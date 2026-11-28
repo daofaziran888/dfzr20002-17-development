@@ -1,7 +1,12 @@
-"""突发事件领域服务：事件等级分类、处置时效跟踪、场馆关联。"""
+"""突发事件领域服务：事件等级分类、处置时效跟踪、场馆关联。
+
+事件的封闭与复查闭环放在 incident_control 服务里，本服务在「确认处置」
+时校验该事件是否还有未办结的复查许可，避免限制没解除就先把事件关掉。
+"""
 from __future__ import annotations
 from typing import Any
 from app.services.base import BaseModuleService
+from app.services import incident_control
 from app.store import store
 
 
@@ -37,6 +42,13 @@ class IncidentService(BaseModuleService):
             entry = store.find(self.MODULE, entry_id)
             if entry is None:
                 return False, "事件记录不存在"
+            # 仍被本事件封闭的展位必须先完成复查、解除限制，才能确认处置
+            for closure in store.incident_closures:
+                if closure["incident_id"] == entry_id and closure["status"] == incident_control.CLOSURE_OPEN:
+                    return False, (
+                        f"事件 {entry_id} 在展位 {closure['booth_no']} 仍处于封闭中，"
+                        f"请先提交复查报告并解除限制"
+                    )
         return True, ""
 
     def domain_snapshot(self) -> dict[str, Any]:
@@ -47,4 +59,5 @@ class IncidentService(BaseModuleService):
             t = str(r.get("事件类型", "未分类"))
             by_type[t] = by_type.get(t, 0) + 1
         base["by_type"] = by_type
+        base["control"] = incident_control.control_summary()
         return base

@@ -84,3 +84,141 @@ export interface HandoverResult {
   handover?: Record<string, unknown>
   validation?: Record<string, unknown>
 }
+
+/* ---------- 突发事件封闭与复查 ---------- */
+
+export interface RecheckPermit {
+  id: number
+  permit_no: string
+  closure_id: number
+  incident_id: number
+  booth_no: string
+  incident_type: string
+  team: string
+  round: number
+  status: string
+  report: RecheckReport | null
+  can_submit_report: boolean
+}
+
+export interface RecheckReport {
+  id: number
+  report_no: string
+  permit_id: number
+  closure_id: number
+  incident_id: number
+  booth_no: string
+  incident_type: string
+  team: string
+  conclusion: string
+  summary: string
+  lifted_closure?: boolean
+}
+
+export interface IncidentClosure {
+  id: number
+  incident_id: number
+  booth_no: string
+  scope: string
+  incident_type: string
+  team: string
+  status: string
+  batch_id: string
+  permit_id: number | null
+  permits: RecheckPermit[]
+  open_permits: number[]
+  reports: RecheckReport[]
+  has_pending_permit: boolean
+}
+
+export interface ClosureSummary {
+  closure_id: number
+  incident_id: number
+  booth_no: string
+  incident_type: string
+  team: string
+  status: string
+  permit_ids: number[]
+  pending_permit_ids: number[]
+  reports: { report_no: string; conclusion: string }[]
+}
+
+export interface BatchCloseResult {
+  ok: boolean
+  reason: string
+  batch_id: string
+  opened: {
+    closure_id: number
+    incident_id: number
+    booth_no: string
+    incident_type: string
+    team: string
+    status: string
+    permit_id: number
+    permit_status: string
+  }[]
+  already_closed: { incident_id: number; booth_no: string; closure_id: number; status: string }[]
+  already_lifted: { incident_id: number; booth_no: string; closure_id: number; status: string }[]
+  unknown_incident_ids: number[]
+  affected_booths: string[]
+}
+
+export interface RecheckRestriction {
+  closure_id: number
+  incident_id: number
+  incident_type: string
+  team: string
+  batch_id: string
+  permit_id: number | null
+  report_conclusions: string[]
+  can_recheck: boolean
+}
+
+export interface BoothRecheckAction {
+  action: string
+  permit_id: number | null
+  permit_no?: string
+  closure_id: number
+  incident_id: number
+  incident_type: string
+  booth_no: string
+  team?: string
+  round?: number
+  allowed: boolean
+  reason: string
+}
+
+export interface BoothControl {
+  ok: boolean
+  booth_no: string
+  booth: Record<string, unknown>
+  restrictions: RecheckRestriction[]
+  active_closure_count: number
+  active_incident_ids: number[]
+  recheck_actions: BoothRecheckAction[]
+  entry: {
+    action: string
+    allowed: boolean
+    reason: string
+    blocking_closures: {
+      closure_id: number
+      incident_id: number
+      incident_type: string
+      pending_permit_ids: number[]
+    }[]
+  }
+  closures: ClosureSummary[]
+}
+
+export interface SubmitReportResult {
+  ok: boolean
+  reason: string
+  duplicate?: boolean
+  report: RecheckReport
+  permit: RecheckPermit
+  closure: IncidentClosure
+  lifted: boolean
+  follow_up_permit: RecheckPermit | null
+  remaining_closures: ClosureSummary[]
+  booth: BoothControl
+}

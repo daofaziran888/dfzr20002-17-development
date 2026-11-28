@@ -261,7 +261,11 @@ def topological_advance(node_id: int) -> dict[str, Any]:
 # ---------- 安全巡检门禁 ----------
 
 def check_safety_gate(booth_no: str) -> dict[str, Any]:
-    """检查展位安全巡检是否全部通过（所有巡检记录状态为已确认）。"""
+    """检查展位安全巡检是否全部通过（所有巡检记录状态为已确认）。
+
+    除了巡检记录本身，还要看突发事件留下的封闭：仍有未解除的限制时，
+    该展位不能签收验收、不能交场、不能进场。
+    """
     inspections = store.booth_safety(booth_no)
     failed: list[dict[str, Any]] = []
     for insp in inspections:
@@ -273,11 +277,23 @@ def check_safety_gate(booth_no: str) -> dict[str, Any]:
                 "status": insp.get("status", ""),
             })
 
+    from app.services import incident_control
+    gate = incident_control.entry_gate(booth_no)
+    ok = len(failed) == 0 and gate["allowed"]
+
+    reasons: list[str] = []
+    if failed:
+        reasons.append(f"展位 {booth_no} 有 {len(failed)} 条巡检未通过")
+    if not gate["allowed"]:
+        reasons.append(gate["reason"])
+
     return {
-        "ok": len(failed) == 0,
-        "reason": "" if len(failed) == 0 else f"展位 {booth_no} 有 {len(failed)} 条巡检未通过",
+        "ok": ok,
+        "reason": "；".join(reasons),
         "total_inspections": len(inspections),
         "failed_inspections": failed,
+        "incident_restrictions": gate["blocking_closures"],
+        "entry_allowed": gate["allowed"],
     }
 
 
@@ -294,7 +310,8 @@ def validate_checklist_signoff(checklist_id: int) -> dict[str, Any]:
     if not safety_result["ok"]:
         return {
             "ok": False,
-            "reason": f"展位 {booth_no} 安全巡检未通过，验收项「{item.get('验收条目', '')}」不可签收",
+            "reason": f"展位 {booth_no} 安全巡检未通过（{safety_result['reason']}），"
+                      f"验收项「{item.get('验收条目', '')}」不可签收",
             "safety_check": safety_result,
         }
 
@@ -310,6 +327,16 @@ def validate_handover(handover_id: int) -> dict[str, Any]:
         return {"ok": False, "reason": f"交场单 {handover_id} 不存在"}
 
     booth_no = str(handover.get("遗留事项", ""))
+    # 突发事件封闭未解除时不允许交场
+    from app.services import incident_control
+    gate = incident_control.entry_gate(booth_no)
+    if not gate["allowed"]:
+        return {
+            "ok": False,
+            "reason": gate["reason"],
+            "incident_restrictions": gate["blocking_closures"],
+        }
+
     checklist_items = store.booth_checklist(booth_no)
     unsigned: list[dict[str, Any]] = []
     for item in checklist_items:

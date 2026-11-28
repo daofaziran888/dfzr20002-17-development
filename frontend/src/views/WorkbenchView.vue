@@ -28,6 +28,9 @@
       </span>
     </p>
 
+    <IncidentBatchPanel v-if="meta.key === 'incident'" :rows="rows" @changed="reload" />
+    <SafetyRecheckPanel v-if="meta.key === 'safety'" />
+
     <form class="filter-bar" @submit.prevent="reload">
       <label v-for="field in filterFields" :key="field" class="filter-item">
         <span>{{ field }}</span>
@@ -103,6 +106,8 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
+import IncidentBatchPanel from '@/components/IncidentBatchPanel.vue'
+import SafetyRecheckPanel from '@/components/SafetyRecheckPanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()

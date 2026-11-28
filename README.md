@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/incident_control_routes.py  事件批量封闭/复查许可接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/incident_control.py  事件封闭、复查许可与按展位解除
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -76,6 +78,26 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载真实业务差异并维持36题位容量。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 突发事件封闭与复查
+
+在事件登记之外补上闭环处置，入口在「突发事件」页的批量封闭面板和
+「安全巡检」页的事件复查许可面板，前端另有独立的「进场与复查」页。
+
+- `POST /api/incident-control/batch-close`：按事件批量封闭其影响的展位。
+  发生位置支持 `BOOT-A01、BOOT-A02` 这类多展位写法；同一事件重复提交
+  （含请求内重复 id）不会重复封闭，已解除的事件也不会被重新封上。
+- `GET /api/incident-control/safety/permits?booth_no=&team=`：巡检台按受影响
+  展位和复查班组打开与事件关联的待办复查许可。
+- `POST /api/incident-control/safety/recheck`：按「事件+展位」定位许可并提交
+  复查报告，只能由该许可登记的班组办理。
+- `GET /api/incident-control/booth/{booth_no}`：单展位视角，列出还能办的复查
+  和能否进场；同批封闭的其它展位互不影响。
+- 复查结论合格时只解除该许可对应的那一笔封闭。同展位其它事件（例如另一类
+  事故）的限制继续有效，进场 / 验收签收 / 交场门禁仍以剩余封闭为准。
+
+示例数据里 `INCI-0002` 是同时影响 A01、A02 的坠物事件，`INCI-0003` 是 A02
+的电气事故，可直接用来验证「只收到 A01 报告时两展位结论不同」。
 
 领域：应用开发
 子方向：web前端/全栈开发

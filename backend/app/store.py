@@ -82,6 +82,17 @@ class MemoryStore:
             else:
                 self._id_counters[name] = 0
         self.event_log = EventLog()
+        # 突发事件控制数据：封闭记录、复查许可、复查报告。
+        # 这三张表属于事件处置的运行时状态，不占用业务模块配额，
+        # 因此不放进 _tables / module_names，避免改变 18 个业务模块的统计口径。
+        self.incident_closures: list[dict[str, Any]] = []
+        self.recheck_permits: list[dict[str, Any]] = []
+        self.recheck_reports: list[dict[str, Any]] = []
+        self._control_id_counters: dict[str, int] = {
+            "incident_closure": 0,
+            "recheck_permit": 0,
+            "recheck_report": 0,
+        }
         # 索引：展位编号 → 展位记录
         self._booth_index: dict[str, dict[str, Any]] = {}
         for row in self._tables.get("booth", []):
@@ -129,6 +140,12 @@ class MemoryStore:
     def next_id(self, module: str) -> int:
         counter = self._id_counters.get(module, 0) + 1
         self._id_counters[module] = counter
+        return counter
+
+    def next_control_id(self, kind: str) -> int:
+        """事件处置控制表（封闭/复查许可/复查报告）的独立编号。"""
+        counter = self._control_id_counters.get(kind, 0) + 1
+        self._control_id_counters[kind] = counter
         return counter
 
     def overview(self) -> dict[str, object]:
